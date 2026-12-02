@@ -72,16 +72,19 @@ class MqttMessageHandlerServiceSpec extends BaseSpec {
         case ChildLock.Locked   => "LOCK"
         case ChildLock.Unlocked => "UNLOCK"
       }),
-      "smart_temperature_control" -> trv.smartTemperatureControl,
-      "schedule_active_group"     -> s"${trv.scheduleActiveGroup}",
-      "schedule_group_to_edit"    -> s"${trv.scheduleGroupToEdit}",
-      "weekly_schedule_monday"    -> trv.schedule.monday,
-      "weekly_schedule_tuesday"   -> trv.schedule.tuesday,
-      "weekly_schedule_wednesday" -> trv.schedule.wednesday,
-      "weekly_schedule_thursday"  -> trv.schedule.thursday,
-      "weekly_schedule_friday"    -> trv.schedule.friday,
-      "weekly_schedule_saturday"  -> trv.schedule.saturday,
-      "weekly_schedule_sunday"    -> trv.schedule.sunday
+      "smart_temperature_control"         -> trv.smartTemperatureControl,
+      "schedule_active_group"             -> s"${trv.scheduleActiveGroup}",
+      "schedule_group_to_edit"            -> s"${trv.scheduleGroupToEdit}",
+      "weekly_schedule_monday"            -> trv.schedule.monday,
+      "weekly_schedule_tuesday"           -> trv.schedule.tuesday,
+      "weekly_schedule_wednesday"         -> trv.schedule.wednesday,
+      "weekly_schedule_thursday"          -> trv.schedule.thursday,
+      "weekly_schedule_friday"            -> trv.schedule.friday,
+      "weekly_schedule_saturday"          -> trv.schedule.saturday,
+      "weekly_schedule_sunday"            -> trv.schedule.sunday,
+      "temporary_mode_duration"           -> trv.temporaryModeDuration,
+      "temporary_mode_mode"               -> trv.temporaryModeMode.toMqttString,
+      "temporary_mode_target_temperature" -> trv.temporaryModeTargetTemperature
     )
   }
 

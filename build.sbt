@@ -10,7 +10,7 @@ enablePlugins(GitPlugin)
 
 ThisBuild / version := "0.1.0"
 ThisBuild / organization := "parois.net"
-ThisBuild / scalaVersion := "3.9.0"
+ThisBuild / scalaVersion := "3.10.1"
 ThisBuild / scalafmtOnCompile := true
 
 Test / parallelExecution := true
@@ -142,6 +142,8 @@ lazy val centralHeatingCommand = (project in file("."))
       "-Wconf:msg=Implicit parameters should be provided with a `using` clause&src=html/.*:s",
       "-Wconf:msg=Implicit parameters should be provided with a `using` clause&src=xml/.*:s",
       "-Wconf:msg=package scala contains object and package with same name.*:i",
+      "-Wconf:msg=method ArrowAssoc in object Predef is deprecated.*:i",
+      "-Wconf:msg=method -> in class ArrowAssoc is deprecated.*:i"
     ),
 
     // Define Docker aliases (tags)

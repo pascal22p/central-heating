@@ -11,7 +11,10 @@ GET     /                                         controllers.HomeController.ind
 GET     /nest                  controllers.NestController.index()
 
 GET     /trvs                         controllers.TrvController.index()
-GET     /sensors                         controllers.TemperatureSensorController.index()
+GET     /trvs/:device/boost/enable    controllers.TrvController.activateBoost(device: String)
+GET     /trvs/:device/boost/disable   controllers.TrvController.disableBoost(device: String)
+
+GET     /sensors                      controllers.TemperatureSensorController.index()
 
 GET   /override   controllers.HeatingOverrideController.show
 POST  /override   controllers.HeatingOverrideController.save

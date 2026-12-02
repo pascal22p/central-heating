@@ -50,7 +50,10 @@ trait BaseSpec
       scheduleActiveGroup: Int = 1,
       scheduleGroupToEdit: Int = 1,
       schedule: TrvScheduleList =
-        TrvScheduleList("00:00/16", "00:00/16", "00:00/16", "00:00/16", "00:00/16", "00:00/16", "00:00/16")
+        TrvScheduleList("00:00/16", "00:00/16", "00:00/16", "00:00/16", "00:00/16", "00:00/16", "00:00/16"),
+      temporaryModeDuration: Double = 0.0,
+      temporaryModeMode: TemporaryMode = TemporaryMode.Disabled,
+      temporaryModeTargetTemperature: Double = 0.0
   ): Trv =
     Trv(
       name,
@@ -68,7 +71,10 @@ trait BaseSpec
       smartTemperatureControl,
       scheduleActiveGroup,
       scheduleGroupToEdit,
-      schedule
+      schedule,
+      temporaryModeDuration,
+      temporaryModeMode,
+      temporaryModeTargetTemperature
     )
 
   def fakeNestTraits(

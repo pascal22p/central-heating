@@ -11,6 +11,7 @@ import uk.gov.hmrc.play.http.HeaderCarrierConverter
 import actions.AuthJourney
 import connectors.NestConnector
 import models.mqtt.TemperatureSensor
+import models.LoggingWithRequest
 import queries.HeatingOverrideQueries
 import services.DevicesService
 import views.html.DashboardView
@@ -25,7 +26,8 @@ class HomeController @Inject() (
     dashboardView: DashboardView
 )(implicit ec: ExecutionContext)
     extends BaseController
-    with I18nSupport {
+    with I18nSupport
+    with LoggingWithRequest {
 
   def index(): Action[AnyContent] = authAction.guestAccess.async { implicit authenticatedRequest =>
     given HeaderCarrier =
@@ -40,10 +42,10 @@ class HomeController @Inject() (
     } yield {
       nestResult match {
         case Right(device) =>
-          Ok(dashboardView(device, sensorStatuses, trvs, manualOverride))
-
+          Ok(dashboardView(Some(device), sensorStatuses, trvs, manualOverride))
         case Left(error) =>
-          InternalServerError(s"Unable to read Nest: ${error.message}")
+          logger.error(s"Failed to retrieve Nest device: $error")(using headerCarrierToMarkerContext)
+          Ok(dashboardView(None, sensorStatuses, trvs, manualOverride))
       }
     }
   }

@@ -24,7 +24,10 @@ final case class Trv(
     smartTemperatureControl: String,
     scheduleActiveGroup: Int,
     scheduleGroupToEdit: Int,
-    schedule: TrvScheduleList
+    schedule: TrvScheduleList,
+    temporaryModeDuration: Double,
+    temporaryModeMode: TemporaryMode,
+    temporaryModeTargetTemperature: Double
 ) extends LoggingWithRequest derives CanEqual {
   private val block = """(\d{2}:\d{2})/(\d+(?:\.\d+)?)""".r
 
@@ -68,6 +71,7 @@ object Trv {
     given Format[SystemMode]                 = EnumFormats.enumFormat(SystemMode.values)
     given Format[TemperatureSensorSelection] = EnumFormats.enumFormat(TemperatureSensorSelection.values)
     given Format[ChildLock]                  = EnumFormats.enumFormat(ChildLock.values)
+    given Format[TemporaryMode]              = EnumFormats.enumFormat(TemporaryMode.values)
     given Format[TrvScheduleList]            = TrvScheduleList.sqlFormat
     Json.format[Trv]
   }
@@ -130,6 +134,15 @@ object Trv {
 
         schedule <-
           json.validate[TrvScheduleList](using TrvScheduleList.mqttReads)
+
+        temporaryModeDuration <-
+          (json \ "temporary_mode_duration").validate[Double]
+
+        temporaryModeMode <-
+          (json \ "temporary_mode_mode").validate[String]
+
+        temporaryModeTargetTemperature <-
+          (json \ "temporary_mode_target_temperature").validate[Double]
       } yield Trv(
         name = name,
         battery = battery,
@@ -182,7 +195,18 @@ object Trv {
         smartTemperatureControl = smartTemperatureControl,
         scheduleActiveGroup = scheduleActiveGroup,
         scheduleGroupToEdit = scheduleGroupToEdit,
-        schedule = schedule
+        schedule = schedule,
+        temporaryModeDuration = temporaryModeDuration,
+        temporaryModeMode = temporaryModeMode match {
+          case "disabled" => TemporaryMode.Disabled
+          case "timer"    => TemporaryMode.Timer
+          case "boost"    => TemporaryMode.Boost
+          case value      =>
+            throw new IllegalArgumentException(
+              s"Unknown temporary_mode_mode: $value"
+            )
+        },
+        temporaryModeTargetTemperature = temporaryModeTargetTemperature
       )
     }
 }

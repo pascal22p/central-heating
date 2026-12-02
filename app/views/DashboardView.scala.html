@@ -1,12 +1,12 @@
 @import models.{HeatingOverride, HeatingOverrideState}
-@import models.mqtt.{RunningState, TemperatureSensor, Trv}
-@import models.nest.{NestDevice, HvacStatus, ThermostatMode}
+@import models.mqtt.{RunningState, TemperatureSensor, TemporaryMode, Trv}
+@import models.nest.{HvacStatus, NestDevice, ThermostatMode}
 
 @this(
   main: Main
 )
 
-@(nest: NestDevice, sensors: Seq[(TemperatureSensor, Double)], trvs: Seq[Trv], manualOverride: Option[HeatingOverrideState])(
+@(maybeNest: Option[NestDevice], sensors: Seq[(TemperatureSensor, Double)], trvs: Seq[Trv], manualOverride: Option[HeatingOverrideState])(
   implicit authenticatedRequest: AuthenticatedRequest[?],
   messages: Messages
 )
@@ -52,32 +52,34 @@
                     <h2 class="govuk-summary-card__title">Thermostat</h2>
                   </div>
                   <div class="govuk-summary-card__content">
-                    <p class="govuk-body">Mode:
-                    @if(nest.traits.thermostatMode == ThermostatMode.HEAT) {
-                      <strong class="govuk-tag govuk-tag--red">Winter / ON </strong>
-                    } else {
-                      <strong class="govuk-tag govuk-tag--green">
-                        Summer / OFF
-                      </strong>
+                    @for(nestDevice <- maybeNest) {
+                      <p class="govuk-body">Mode:
+                      @if(nestDevice.traits.thermostatMode == ThermostatMode.HEAT) {
+                        <strong class="govuk-tag govuk-tag--red">Winter / ON </strong>
+                      } else {
+                        <strong class="govuk-tag govuk-tag--green">
+                          Summer / OFF
+                        </strong>
+                      }
+                      </p>
+                      <p class="govuk-body">Status:
+                      @if(nestDevice.traits.hvacStatus == HvacStatus.HEATING) {
+                        <strong class="govuk-tag govuk-tag--red">@nestDevice.traits.hvacStatus</strong>
+                      } else {
+                        <strong class="govuk-tag govuk-tag--green">
+                          @nestDevice.traits.hvacStatus
+                        </strong>
+                      }
+                      </p>
+                      <p class="govuk-body">Control:
+                      @manualOverride match {
+                        case Some(HeatingOverrideState(HeatingOverride.Heat, expiresAt)) => { <strong class="govuk-tag govuk-tag--red">Override: heat</strong> @expiresAt.map(at => s"until ${HeatingOverrideState.formatExpiry(at)}") }
+                        case Some(HeatingOverrideState(HeatingOverride.Idle, expiresAt)) => { <strong class="govuk-tag govuk-tag--blue">Override: idle</strong> @expiresAt.map(at => s"until ${HeatingOverrideState.formatExpiry(at)}") }
+                        case None => { <strong class="govuk-tag govuk-tag--green">Automatic</strong> }
+                      }
+                      <a class="govuk-link govuk-!-margin-left-2" href="@controllers.routes.HeatingOverrideController.show.url">Change</a>
+                      </p>
                     }
-                    </p>
-                    <p class="govuk-body">Status:
-                    @if(nest.traits.hvacStatus == HvacStatus.HEATING) {
-                      <strong class="govuk-tag govuk-tag--red">@nest.traits.hvacStatus</strong>
-                    } else {
-                      <strong class="govuk-tag govuk-tag--green">
-                        @nest.traits.hvacStatus
-                      </strong>
-                    }
-                    </p>
-                    <p class="govuk-body">Control:
-                    @manualOverride match {
-                      case Some(HeatingOverrideState(HeatingOverride.Heat, expiresAt)) => { <strong class="govuk-tag govuk-tag--red">Override: heat</strong> @expiresAt.map(at => s"until ${HeatingOverrideState.formatExpiry(at)}") }
-                      case Some(HeatingOverrideState(HeatingOverride.Idle, expiresAt)) => { <strong class="govuk-tag govuk-tag--blue">Override: idle</strong> @expiresAt.map(at => s"until ${HeatingOverrideState.formatExpiry(at)}") }
-                      case None => { <strong class="govuk-tag govuk-tag--green">Automatic</strong> }
-                    }
-                    <a class="govuk-link govuk-!-margin-left-2" href="@controllers.routes.HeatingOverrideController.show.url">Change</a>
-                    </p>
                   </div>
                 </div>
               </div>
@@ -85,44 +87,46 @@
 
             <h2 class="govuk-heading-l">Thermostat state</h2>
 
-            <dl class="govuk-summary-list govuk-!-margin-bottom-6">
-              <div class="govuk-summary-list__row">
-                <dt class="govuk-summary-list__key">Temperature</dt>
-                <dd class="govuk-summary-list__value">
-                  @String.format("%.1f °C", nest.traits.temperatureCelsius)
-                </dd>
-              </div>
-              <div class="govuk-summary-list__row">
-                <dt class="govuk-summary-list__key">Mode</dt>
-                <dd class="govuk-summary-list__value">
-                @if(nest.traits.thermostatMode == ThermostatMode.HEAT) {
-                  <strong class="govuk-tag govuk-tag--red">Winter / ON </strong>
-                } else {
-                  <strong class="govuk-tag govuk-tag--green">
-                    Summer / OFF
-                  </strong>
-                }
-                </dd>
-              </div>
-              <div class="govuk-summary-list__row">
-                <dt class="govuk-summary-list__key">HVAC state</dt>
-                <dd class="govuk-summary-list__value">
-                @if(nest.traits.hvacStatus == HvacStatus.HEATING) {
-                  <strong class="govuk-tag govuk-tag--red">Heating</strong>
-                } else {
-                  <strong class="govuk-tag govuk-tag--green">
-                    @nest.traits.hvacStatus
-                  </strong>
-                }
-                </dd>
-              </div>
-              <div class="govuk-summary-list__row">
-                <dt class="govuk-summary-list__key">Heat setpoint</dt>
-                <dd class="govuk-summary-list__value">
-                  @nest.traits.heatSetpointCelsius.fold("Unknown")(value => String.format("%.1f °C", value))
-                </dd>
-              </div>
-            </dl>
+            @for(nestDevice <- maybeNest) {
+              <dl class="govuk-summary-list govuk-!-margin-bottom-6">
+                <div class="govuk-summary-list__row">
+                  <dt class="govuk-summary-list__key">Temperature</dt>
+                  <dd class="govuk-summary-list__value">
+                    @String.format("%.1f °C", nestDevice.traits.temperatureCelsius)
+                  </dd>
+                </div>
+                <div class="govuk-summary-list__row">
+                  <dt class="govuk-summary-list__key">Mode</dt>
+                  <dd class="govuk-summary-list__value">
+                  @if(nestDevice.traits.thermostatMode == ThermostatMode.HEAT) {
+                    <strong class="govuk-tag govuk-tag--red">Winter / ON </strong>
+                  } else {
+                    <strong class="govuk-tag govuk-tag--green">
+                      Summer / OFF
+                    </strong>
+                  }
+                  </dd>
+                </div>
+                <div class="govuk-summary-list__row">
+                  <dt class="govuk-summary-list__key">HVAC state</dt>
+                  <dd class="govuk-summary-list__value">
+                  @if(nestDevice.traits.hvacStatus == HvacStatus.HEATING) {
+                    <strong class="govuk-tag govuk-tag--red">Heating</strong>
+                  } else {
+                    <strong class="govuk-tag govuk-tag--green">
+                      @nestDevice.traits.hvacStatus
+                    </strong>
+                  }
+                  </dd>
+                </div>
+                <div class="govuk-summary-list__row">
+                  <dt class="govuk-summary-list__key">Heat setpoint</dt>
+                  <dd class="govuk-summary-list__value">
+                    @nestDevice.traits.heatSetpointCelsius.fold("Unknown")(value => String.format("%.1f °C", value))
+                  </dd>
+                </div>
+              </dl>
+            }
 
             <h2 class="govuk-heading-l">Room temperatures</h2>
 
@@ -185,8 +189,16 @@
                         <dd class="govuk-summary-list__value">@trv.temperatureSensorSelection</dd>
                       </div>
                       <div class="govuk-summary-list__row">
-                        <dt class="govuk-summary-list__key">External sensor temperature</dt>
-                        <dd class="govuk-summary-list__value">@String.format("%.1f °C", trv.externalTemperatureInput)</dd>
+                        <dt class="govuk-summary-list__key">Mode</dt>
+                        <dd class="govuk-summary-list__value">
+                          @if(trv.temporaryModeMode == TemporaryMode.Boost) {
+                            <strong class="govuk-tag govuk-tag--red">Boost</strong> <a href="@controllers.routes.TrvController.disableBoost(trv.name).url">Disable Boost</a>
+                          } else if(trv.temporaryModeMode == TemporaryMode.Timer){
+                            <strong class="govuk-tag govuk-tag--red">Timer</strong> <a href="@controllers.routes.TrvController.disableBoost(trv.name).url">Disable Boost</a>
+                          } else {
+                            <strong class="govuk-tag govuk-tag--green">Disabled </strong> <a href="@controllers.routes.TrvController.activateBoost(trv.name).url">Activate Boost</a>
+                          }
+                        </dd>
                       </div>
                       <div class="govuk-summary-list__row">
                         <dt class="govuk-summary-list__key">Setpoint</dt>
