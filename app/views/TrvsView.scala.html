@@ -1,4 +1,4 @@
-@import models.mqtt.{Trv, RunningState}
+@import models.mqtt.{RunningState, TemporaryMode, Trv}
 
 @this(
   main: Main
@@ -173,6 +173,39 @@
               </dt>
               <dd class="govuk-summary-list__value">
                 @trv.scheduleGroupToEdit
+              </dd>
+            </div>
+
+            <div class="govuk-summary-list__row">
+              <dt class="govuk-summary-list__key">
+                Temporary mode
+              </dt>
+              <dd class="govuk-summary-list__value">
+                @if(trv.temporaryModeMode == TemporaryMode.Boost) {
+                  <strong class="govuk-tag govuk-tag--red">Boost</strong> <a href="@controllers.routes.TrvController.disableBoost(trv.name).url">Disable Boost</a>
+                } else if(trv.temporaryModeMode == TemporaryMode.Timer){
+                <strong class="govuk-tag govuk-tag--red">Timer</strong> <a href="@controllers.routes.TrvController.disableBoost(trv.name).url">Disable Boost</a>
+                } else {
+                <strong class="govuk-tag govuk-tag--green">Disabled </strong> <a href="@controllers.routes.TrvController.activateBoost(trv.name).url">Activate Boost</a>
+                }
+              </dd>
+            </div>
+
+            <div class="govuk-summary-list__row">
+              <dt class="govuk-summary-list__key">
+                Temporary temperature
+              </dt>
+              <dd class="govuk-summary-list__value">
+                @String.format("%.1f °C", trv.temporaryModeTargetTemperature)
+              </dd>
+            </div>
+
+            <div class="govuk-summary-list__row">
+              <dt class="govuk-summary-list__key">
+                Temporary duration
+              </dt>
+              <dd class="govuk-summary-list__value">
+                @String.format("%.1f min", trv.temporaryModeDuration)
               </dd>
             </div>
 

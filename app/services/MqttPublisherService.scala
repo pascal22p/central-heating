@@ -20,7 +20,7 @@ import org.apache.pekko.Done
 import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence
 
 import config.AppConfig
-import models.mqtt.{ SystemMode, TrvScheduleList }
+import models.mqtt.{ SystemMode, TemporaryMode, TrvScheduleList }
 import models.LoggingWithRequest
 
 @Singleton
@@ -141,6 +141,26 @@ class MqttPublisherService @Inject() (
       MqttMessage(
         s"$device/set",
         ByteString(Json.stringify(Json.toJson(schedule)(using TrvScheduleList.mqttWrites)))
+      )
+    )
+  }
+
+  def updateTemporaryMode(
+      device: String,
+      duration: Int,
+      mode: TemporaryMode,
+      targetTemperature: BigDecimal
+  )(implicit hc: HeaderCarrier): Future[Done] = {
+    logger.info(
+      s"Updating temporary mode on $device: mode=$mode, duration=$duration, targetTemperature=$targetTemperature"
+    )
+
+    publish(
+      MqttMessage(
+        s"$device/set",
+        ByteString(
+          s"""{"temporary_mode_duration":$duration,"temporary_mode_mode":"${mode.toMqttString}","temporary_mode_target_temperature":$targetTemperature}"""
+        )
       )
     )
   }
