@@ -11,7 +11,7 @@ object LibDependencies {
     "com.password4j"           %  "password4j"          % "1.8.4",
     "uk.gov.hmrc"              %% "play-frontend-hmrc-play-30" % "13.19.0",
     "net.logstash.logback"     % "logstash-logback-encoder" % "9.0",
-    "uk.gov.hmrc"              %% "http-verbs-play-30"      % "15.8.0",
+    "uk.gov.hmrc"              %% "http-verbs-play-30"      % "15.9.0",
     "org.apache.pekko"         %% "pekko-actor"             % play.core.PlayVersion.pekkoVersion,
     "net.sf.geographiclib"     % "GeographicLib-Java"       % "2.1",
     "io.opentelemetry.instrumentation" % "opentelemetry-instrumentation-annotations" % "2.34.0",
