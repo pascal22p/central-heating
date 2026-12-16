@@ -22,7 +22,7 @@ object LibDependencies {
     "org.scalatestplus.play"  %% "scalatestplus-play" % "7.0.2",
     "org.scalatestplus"       %% "mockito-5-10"       % "3.2.18.0",
     "org.jsoup"               %  "jsoup"              % "1.24.1",
-    "org.wiremock"            % "wiremock"            % "3.13.2"
+    "org.wiremock"            % "wiremock"            % "3.13.3"
   ).map(_ % Test)
 
   val all: Seq[ModuleID]  = libraryDependenciesCompile ++ libraryDependenciesTest
