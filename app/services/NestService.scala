@@ -4,6 +4,7 @@ import java.time.{ Clock, Duration, LocalTime }
 import javax.inject.{ Inject, Singleton }
 import scala.concurrent.{ ExecutionContext, Future }
 import scala.concurrent.duration.{ FiniteDuration, MILLISECONDS }
+import scala.util.control.NonFatal
 
 import uk.gov.hmrc.http.{ HeaderCarrier, UpstreamErrorResponse }
 
@@ -48,16 +49,22 @@ class NestService @Inject() (
   /** The time the boiler has to wait for, if the rooms are still too warm to start. */
   def gatedUntil(implicit hc: HeaderCarrier): EitherT[Future, UpstreamErrorResponse, Option[LocalTime]] =
     EitherT.liftF[Future, UpstreamErrorResponse, Option[LocalTime]](
-      devicesService.getTemperatureSensors.map { sensors =>
-        val now = LocalTime.now(clock)
+      devicesService.getTemperatureSensors
+        .map { sensors =>
+          val now = LocalTime.now(clock)
 
-        sensors
-          .filter(s => appConfig.gateSensors.contains(s.name))
-          .map(_.temperature)
-          .minOption
-          .map(earliestStart)
-          .filter(now.isBefore)
-      }
+          sensors
+            .filter(s => appConfig.gateSensors.contains(s.name))
+            .map(_.temperature)
+            .minOption
+            .map(earliestStart)
+            .filter(now.isBefore)
+        }
+        .recover {
+          case NonFatal(_) =>
+            logger.error("Could not read temperature sensors, ignoring the gated start")
+            None
+        }
     )
 
   def turnOn(reason: String)(implicit hc: HeaderCarrier): Result =

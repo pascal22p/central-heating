@@ -170,8 +170,8 @@ class AppConfig @Inject() (configuration: Configuration) {
 
   val gateFrom: LocalTime =
     LocalTime.parse(configuration.get[String]("heating-demand.gated-startup.from"))
-
   val gateTo: LocalTime =
     LocalTime.parse(configuration.get[String]("heating-demand.gated-startup.to"))
+  require(gateFrom.isBefore(gateTo), s"gated-startup.from ($gateFrom) must be before to ($gateTo)")
 
 }

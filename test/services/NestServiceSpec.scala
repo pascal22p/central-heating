@@ -362,5 +362,24 @@ class NestServiceSpec extends BaseSpec with MockitoSugar {
 
       verifyTurnedOn()
     }
+
+    "turn the heating on when the sensors cannot be read" in new Fixture("05:00:00") {
+      when(mockDevicesService.getTemperatureSensors(using any()))
+        .thenReturn(Future.failed(new RuntimeException("boom")))
+      givenThermostat(hvacStatus = HvacStatus.OFF)
+
+      sut.turnOn("test").value.futureValue mustBe Right(())
+
+      verifyTurnedOn()
+    }
+
+    "turn the heating on when no reading is from a gate sensor" in new Fixture("05:00:00") {
+      givenSensors("zigbee2mqtt/other-sensor" -> 20.0)
+      givenThermostat(hvacStatus = HvacStatus.OFF)
+
+      sut.turnOn("test").value.futureValue mustBe Right(())
+
+      verifyTurnedOn()
+    }
   }
 }
