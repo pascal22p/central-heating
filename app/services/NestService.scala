@@ -1,9 +1,10 @@
 package services
 
-import java.time.{ Clock, Duration }
+import java.time.{ Clock, Duration, LocalTime }
 import javax.inject.{ Inject, Singleton }
 import scala.concurrent.{ ExecutionContext, Future }
 import scala.concurrent.duration.{ FiniteDuration, MILLISECONDS }
+import scala.util.control.NonFatal
 
 import uk.gov.hmrc.http.{ HeaderCarrier, UpstreamErrorResponse }
 
@@ -26,6 +27,7 @@ import queries.{ HeatingOverrideQueries, ThermostatStateQueries }
 class NestService @Inject() (
     appConfig: AppConfig,
     nestConnector: NestConnector,
+    devicesService: DevicesService,
     heatingOverrideQueries: HeatingOverrideQueries,
     thermostatStateQueries: ThermostatStateQueries,
     clock: Clock
@@ -36,10 +38,46 @@ class NestService @Inject() (
 
   private val noAction: Result = EitherT.rightT(())
 
+  def earliestStart(indoor: Double): LocalTime = {
+    val from = appConfig.gateFrom
+    val to   = appConfig.gateTo
+
+    val fraction = math.max(0.0, math.min(1.0, (indoor - 16.0) / 4.0))
+    from.plusSeconds(math.round(fraction * Duration.between(from, to).getSeconds))
+  }
+
+  /** The time the boiler has to wait for, if the rooms are still too warm to start. */
+  def gatedUntil(implicit hc: HeaderCarrier): EitherT[Future, UpstreamErrorResponse, Option[LocalTime]] =
+    EitherT.liftF[Future, UpstreamErrorResponse, Option[LocalTime]](
+      devicesService.getTemperatureSensors
+        .map { sensors =>
+          val now = LocalTime.now(clock)
+
+          sensors
+            .filter(s => appConfig.gateSensors.contains(s.name))
+            .map(_.temperature)
+            .minOption
+            .map(earliestStart)
+            .filter(now.isBefore)
+        }
+        .recover {
+          case NonFatal(error) =>
+            logger.error("Could not read temperature sensors, ignoring the gated start", error)
+            None
+        }
+    )
+
   def turnOn(reason: String)(implicit hc: HeaderCarrier): Result =
     activeOverride(reason).flatMap {
       case Some(mode) => applyOverride(mode)
-      case None       => switchOn(reason, respectMinimum = true)
+      case None       =>
+        gatedUntil.flatMap {
+          case Some(until) =>
+            logger.info(s"$reason but it is warm enough to wait until $until")
+            noAction
+          case None =>
+            switchOn(reason, respectMinimum = true)
+        }
     }
 
   def turnOff(reason: String)(implicit hc: HeaderCarrier): Result =

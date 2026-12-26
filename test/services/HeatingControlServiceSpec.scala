@@ -31,12 +31,12 @@ class HeatingControlServiceSpec extends BaseSpec with MockitoSugar {
   private val scheduleTarget     = 20.0
 
   private class Fixture(heatingEnabled: Boolean = true, trvEnabled: Boolean = true, sensorEnabled: Boolean = true) {
-    val appConfig: AppConfig                      = mock[AppConfig]
-    val nestConnector: NestConnector              = mock[NestConnector]
-    val devicesService: DevicesService            = mock[DevicesService]
-    val scheduleQueries: ScheduleQueries          = mock[ScheduleQueries]
-    val overrideQueries: HeatingOverrideQueries   = mock[HeatingOverrideQueries]
-    val thermostatQueries: ThermostatStateQueries = mock[ThermostatStateQueries]
+    val appConfig: AppConfig                               = mock[AppConfig]
+    val mockNestConnector: NestConnector                   = mock[NestConnector]
+    val mockDevicesService: DevicesService                 = mock[DevicesService]
+    val mockScheduleQueries: ScheduleQueries               = mock[ScheduleQueries]
+    val mockHeatingOverrideQueries: HeatingOverrideQueries = mock[HeatingOverrideQueries]
+    val mockThermostatQueries: ThermostatStateQueries      = mock[ThermostatStateQueries]
 
     val now: Instant = Instant.parse("2026-01-01T12:00:00Z")
     val clock: Clock = Clock.fixed(now, ZoneOffset.UTC)
@@ -49,26 +49,36 @@ class HeatingControlServiceSpec extends BaseSpec with MockitoSugar {
     when(appConfig.heatingDemandMinimumOn).thenReturn(5.minutes)
     when(appConfig.heatingDemandMinimumOff).thenReturn(5.minutes)
 
-    when(nestConnector.setTemperature(anyDouble())(using any()))
+    when(mockNestConnector.setTemperature(anyDouble())(using any()))
       .thenReturn(EitherT.rightT[Future, UpstreamErrorResponse](()))
 
-    when(overrideQueries.getOverride).thenReturn(Future.successful(None))
+    when(mockHeatingOverrideQueries.getOverride).thenReturn(Future.successful(None))
 
     // By default the thermostat has never been switched, so no minimum time applies
-    when(thermostatQueries.get(any[String]())).thenReturn(Future.successful(None))
-    when(thermostatQueries.set(any[String](), any[ThermostatState](), any[Instant]())).thenReturn(Future.unit)
+    when(mockThermostatQueries.get(any[String]())).thenReturn(Future.successful(None))
+    when(mockThermostatQueries.set(any[String](), any[ThermostatState](), any[Instant]())).thenReturn(Future.unit)
 
-    when(devicesService.getTrvs).thenReturn(Future.successful(Seq.empty[Trv]))
-    when(devicesService.getTemperatureSensors(using any())).thenReturn(Future.successful(Seq.empty[TemperatureSensor]))
+    when(mockDevicesService.getTrvs).thenReturn(Future.successful(Seq.empty[Trv]))
+    when(mockDevicesService.getTemperatureSensors(using any()))
+      .thenReturn(Future.successful(Seq.empty[TemperatureSensor]))
 
     private val nestService =
-      new NestService(appConfig, nestConnector, overrideQueries, thermostatQueries, clock)(using global)
+      new NestService(
+        appConfig,
+        mockNestConnector,
+        mockDevicesService,
+        mockHeatingOverrideQueries,
+        mockThermostatQueries,
+        clock
+      )(
+        using global
+      )
 
     val sut =
       new HeatingControlService(
         appConfig,
         nestService,
-        devicesService
+        mockDevicesService
       )(using global)
 
     def givenNestDevice(
@@ -76,30 +86,30 @@ class HeatingControlServiceSpec extends BaseSpec with MockitoSugar {
         deviceType: String = "deviceType",
         traits: NestTraits
     ): OngoingStubbing[EitherT[Future, UpstreamErrorResponse, NestDevice]] =
-      when(nestConnector.getDevice()(using any()))
+      when(mockNestConnector.getDevice()(using any()))
         .thenReturn(EitherT.rightT[Future, UpstreamErrorResponse](NestDevice(name, deviceType, traits)))
 
     def givenOverride(mode: HeatingOverride): OngoingStubbing[Future[Option[HeatingOverride]]] =
-      when(overrideQueries.getOverride).thenReturn(Future.successful(Some(mode)))
+      when(mockHeatingOverrideQueries.getOverride).thenReturn(Future.successful(Some(mode)))
 
     def givenTrvs(trvs: Trv*): OngoingStubbing[Future[Seq[Trv]]] =
-      when(devicesService.getTrvs).thenReturn(Future.successful(trvs))
+      when(mockDevicesService.getTrvs).thenReturn(Future.successful(trvs))
 
     def givenSensors(sensors: TemperatureSensor*): OngoingStubbing[Future[Seq[TemperatureSensor]]] =
-      when(devicesService.getTemperatureSensors).thenReturn(Future.successful(sensors))
+      when(mockDevicesService.getTemperatureSensors).thenReturn(Future.successful(sensors))
 
     def givenTargetTemperature(temperature: Double): OngoingStubbing[Future[Double]] =
-      when(devicesService.targetTemperature(any[String](), any[Int]())(using any()))
+      when(mockDevicesService.targetTemperature(any[String](), any[Int]())(using any()))
         .thenReturn(Future.successful(temperature))
 
     def verifyHeatingTurnedOn(): EitherT[Future, UpstreamErrorResponse, Unit] =
-      verify(nestConnector).setTemperature(eqTo(activeTemperature))(using any())
+      verify(mockNestConnector).setTemperature(eqTo(activeTemperature))(using any())
 
     def verifyHeatingTurnedOff(): EitherT[Future, UpstreamErrorResponse, Unit] =
-      verify(nestConnector).setTemperature(eqTo(standbyTemperature))(using any())
+      verify(mockNestConnector).setTemperature(eqTo(standbyTemperature))(using any())
 
     def verifyThermostatNotChanged(): EitherT[Future, UpstreamErrorResponse, Unit] =
-      verify(nestConnector, never()).setTemperature(anyDouble())(using any())
+      verify(mockNestConnector, never()).setTemperature(anyDouble())(using any())
   }
 
   "HeatingControlService.onTrvUpdate" should {
@@ -107,13 +117,13 @@ class HeatingControlServiceSpec extends BaseSpec with MockitoSugar {
     "do nothing when heating control is disabled" in new Fixture(heatingEnabled = false) {
       sut.onTrvUpdate(fakeTrv(name = "trv1", runningState = RunningState.Heat)).futureValue mustBe (())
 
-      verifyNoInteractions(nestConnector)
+      verifyNoInteractions(mockNestConnector)
     }
 
     "do nothing when TRV control is disabled" in new Fixture(trvEnabled = false) {
       sut.onTrvUpdate(fakeTrv(name = "trv1", runningState = RunningState.Heat)).futureValue mustBe (())
 
-      verifyNoInteractions(nestConnector)
+      verifyNoInteractions(mockNestConnector)
     }
 
     "turn the heating on when a TRV reports HEAT and the heating is off" in new Fixture {
@@ -188,7 +198,7 @@ class HeatingControlServiceSpec extends BaseSpec with MockitoSugar {
     }
 
     "complete successfully when Nest returns an error" in new Fixture {
-      when(nestConnector.getDevice()(using any()))
+      when(mockNestConnector.getDevice()(using any()))
         .thenReturn(EitherT.leftT[Future, NestDevice](UpstreamErrorResponse("boom", 500)))
 
       sut.onTrvUpdate(fakeTrv("trv1", runningState = RunningState.Heat)).futureValue mustBe (())
@@ -197,7 +207,7 @@ class HeatingControlServiceSpec extends BaseSpec with MockitoSugar {
     }
 
     "complete successfully when an unexpected exception is thrown" in new Fixture {
-      when(nestConnector.getDevice()(using any()))
+      when(mockNestConnector.getDevice()(using any()))
         .thenReturn(EitherT[Future, UpstreamErrorResponse, NestDevice](Future.failed(new RuntimeException("boom"))))
 
       sut.onTrvUpdate(fakeTrv("trv1", runningState = RunningState.Heat)).futureValue mustBe (())
@@ -211,15 +221,15 @@ class HeatingControlServiceSpec extends BaseSpec with MockitoSugar {
     "do nothing when heating control is disabled" in new Fixture(heatingEnabled = false) {
       sut.onTemperatureSensorUpdate(fakeTemperatureSensor("sensor1", 15.0)).futureValue mustBe (())
 
-      verifyNoInteractions(nestConnector)
-      verifyNoInteractions(scheduleQueries)
+      verifyNoInteractions(mockNestConnector)
+      verifyNoInteractions(mockScheduleQueries)
     }
 
     "do nothing when sensor control is disabled" in new Fixture(sensorEnabled = false) {
       sut.onTemperatureSensorUpdate(fakeTemperatureSensor("sensor1", 15.0)).futureValue mustBe (())
 
-      verifyNoInteractions(nestConnector)
-      verifyNoInteractions(scheduleQueries)
+      verifyNoInteractions(mockNestConnector)
+      verifyNoInteractions(mockScheduleQueries)
     }
 
     "turn the heating on when the sensor is below the scheduled target" in new Fixture {
@@ -315,7 +325,7 @@ class HeatingControlServiceSpec extends BaseSpec with MockitoSugar {
       sut.onTrvUpdate(fakeTrv("trv1", runningState = RunningState.Heat)).futureValue mustBe (())
 
       verifyHeatingTurnedOff()
-      verifyNoInteractions(devicesService)
+      verifyNoInteractions(mockDevicesService)
     }
 
     "not turn the heating on when the override is heat but the thermostat is not in HEAT mode" in new Fixture {
@@ -330,8 +340,8 @@ class HeatingControlServiceSpec extends BaseSpec with MockitoSugar {
     "not read the override when heating control is disabled" in new Fixture(heatingEnabled = false) {
       sut.onTrvUpdate(fakeTrv("trv1", runningState = RunningState.Heat)).futureValue mustBe (())
 
-      verifyNoInteractions(overrideQueries)
-      verifyNoInteractions(nestConnector)
+      verifyNoInteractions(mockHeatingOverrideQueries)
+      verifyNoInteractions(mockNestConnector)
     }
 
     "applyOverride heat turns the heating on immediately" in new Fixture {
@@ -354,7 +364,7 @@ class HeatingControlServiceSpec extends BaseSpec with MockitoSugar {
     "applyOverride does nothing when heating control is disabled" in new Fixture(heatingEnabled = false) {
       sut.applyOverride(HeatingOverride.Heat).futureValue mustBe (())
 
-      verifyNoInteractions(nestConnector)
+      verifyNoInteractions(mockNestConnector)
     }
 
     "applyAutomatic turns the heating on when a TRV is requesting heat" in new Fixture {

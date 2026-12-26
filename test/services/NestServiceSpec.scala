@@ -1,6 +1,6 @@
 package services
 
-import java.time.{ Clock, Instant, ZoneOffset }
+import java.time.{ Clock, Instant, LocalTime, ZoneOffset }
 import scala.concurrent.{ ExecutionContext, Future }
 import scala.concurrent.duration.*
 import scala.concurrent.ExecutionContext.global
@@ -8,7 +8,7 @@ import scala.concurrent.ExecutionContext.global
 import uk.gov.hmrc.http.{ HeaderCarrier, UpstreamErrorResponse }
 
 import org.mockito.stubbing.OngoingStubbing
-import org.mockito.ArgumentMatchers.{ any, anyDouble, eq => eqTo }
+import org.mockito.ArgumentMatchers.{ any, anyDouble, eq as eqTo }
 import org.mockito.Mockito.*
 import org.scalatestplus.mockito.MockitoSugar
 
@@ -16,6 +16,7 @@ import cats.data.EitherT
 import config.AppConfig
 import connectors.NestConnector
 import models.{ HeatingOverride, ThermostatChange, ThermostatState }
+import models.mqtt.TemperatureSensor
 import models.nest.{ HvacStatus, NestDevice, ThermostatMode }
 import queries.{ HeatingOverrideQueries, ThermostatStateQueries }
 import testUtils.BaseSpec
@@ -30,32 +31,51 @@ class NestServiceSpec extends BaseSpec with MockitoSugar {
   private val minimumOn          = 10.minutes
   private val minimumOff         = 5.minutes
 
-  private class Fixture {
-    val appConfig: AppConfig                      = mock[AppConfig]
-    val nestConnector: NestConnector              = mock[NestConnector]
-    val overrideQueries: HeatingOverrideQueries   = mock[HeatingOverrideQueries]
-    val thermostatQueries: ThermostatStateQueries = mock[ThermostatStateQueries]
-
-    val now: Instant = Instant.parse("2026-01-01T12:00:00Z")
+  private class Fixture(time: String = "12:00:00") {
+    val now: Instant = Instant.parse(s"2026-01-01T${time}Z")
     val clock: Clock = Clock.fixed(now, ZoneOffset.UTC)
 
-    when(appConfig.heatingDemandActiveTemperatureCelsius).thenReturn(activeTemperature)
-    when(appConfig.heatingDemandStandbyTemperatureCelsius).thenReturn(standbyTemperature)
-    when(appConfig.heatingDemandMinimumOn).thenReturn(minimumOn)
-    when(appConfig.heatingDemandMinimumOff).thenReturn(minimumOff)
-    when(overrideQueries.getOverride).thenReturn(Future.successful(None))
-    when(thermostatQueries.get(any[String]())).thenReturn(Future.successful(None))
-    when(thermostatQueries.set(any[String](), any[ThermostatState](), any[Instant]())).thenReturn(Future.unit)
-    when(nestConnector.setTemperature(anyDouble())(using any()))
-      .thenReturn(EitherT.rightT[Future, UpstreamErrorResponse](()))
+    val diningRoom = "zigbee2mqtt/dining-room-sensor1"
+    val livingRoom = "zigbee2mqtt/living-room-sensor1"
 
-    val sut = new NestService(appConfig, nestConnector, overrideQueries, thermostatQueries, clock)
+    val mockAppConfig: AppConfig                      = mock[AppConfig]
+    val mockNestConnector: NestConnector              = mock[NestConnector]
+    val mockOverrideQueries: HeatingOverrideQueries   = mock[HeatingOverrideQueries]
+    val mockThermostatQueries: ThermostatStateQueries = mock[ThermostatStateQueries]
+    val mockDevicesService: DevicesService            = mock[DevicesService]
+
+    when(mockAppConfig.heatingDemandActiveTemperatureCelsius).thenReturn(activeTemperature)
+    when(mockAppConfig.heatingDemandStandbyTemperatureCelsius).thenReturn(standbyTemperature)
+    when(mockAppConfig.heatingDemandMinimumOn).thenReturn(minimumOn)
+    when(mockAppConfig.heatingDemandMinimumOff).thenReturn(minimumOff)
+    when(mockOverrideQueries.getOverride).thenReturn(Future.successful(None))
+    when(mockThermostatQueries.get(any[String]())).thenReturn(Future.successful(None))
+    when(mockThermostatQueries.set(any[String](), any[ThermostatState](), any[Instant]())).thenReturn(Future.unit)
+    when(mockNestConnector.setTemperature(anyDouble())(using any()))
+      .thenReturn(EitherT.rightT[Future, UpstreamErrorResponse](()))
+    when(mockDevicesService.getTemperatureSensors(using any())).thenReturn(
+      Future.successful(Seq.empty)
+    )
+    when(mockAppConfig.gateFrom).thenReturn(LocalTime.of(5, 0))
+    when(mockAppConfig.gateTo).thenReturn(LocalTime.of(9, 0))
+    when(mockAppConfig.gateSensors).thenReturn(
+      Set("zigbee2mqtt/dining-room-sensor1", "zigbee2mqtt/living-room-sensor1")
+    )
+
+    val sut = new NestService(
+      mockAppConfig,
+      mockNestConnector,
+      mockDevicesService,
+      mockOverrideQueries,
+      mockThermostatQueries,
+      clock
+    )
 
     def givenThermostat(
         thermostatMode: ThermostatMode = ThermostatMode.HEAT,
         hvacStatus: HvacStatus
     ): OngoingStubbing[EitherT[Future, UpstreamErrorResponse, NestDevice]] =
-      when(nestConnector.getDevice()(using any()))
+      when(mockNestConnector.getDevice()(using any()))
         .thenReturn(
           EitherT.rightT[Future, UpstreamErrorResponse](
             NestDevice("Name", "deviceType", fakeNestTraits(thermostatMode = thermostatMode, hvacStatus = hvacStatus))
@@ -63,27 +83,32 @@ class NestServiceSpec extends BaseSpec with MockitoSugar {
         )
 
     def givenOverride(mode: HeatingOverride): OngoingStubbing[Future[Option[HeatingOverride]]] =
-      when(overrideQueries.getOverride).thenReturn(Future.successful(Some(mode)))
+      when(mockOverrideQueries.getOverride).thenReturn(Future.successful(Some(mode)))
 
     /** The thermostat was last put in `state`, `ago` before now. */
     def givenLastChange(
         state: ThermostatState,
         ago: FiniteDuration
     ): OngoingStubbing[Future[Option[ThermostatChange]]] =
-      when(thermostatQueries.get("Name"))
+      when(mockThermostatQueries.get("Name"))
         .thenReturn(Future.successful(Some(ThermostatChange(state, now.minusSeconds(ago.toSeconds)))))
 
     def verifyTurnedOn(): EitherT[Future, UpstreamErrorResponse, Unit] =
-      verify(nestConnector).setTemperature(eqTo(activeTemperature))(using any())
+      verify(mockNestConnector).setTemperature(eqTo(activeTemperature))(using any())
 
     def verifyTurnedOff(): EitherT[Future, UpstreamErrorResponse, Unit] =
-      verify(nestConnector).setTemperature(eqTo(standbyTemperature))(using any())
+      verify(mockNestConnector).setTemperature(eqTo(standbyTemperature))(using any())
 
     def verifyNotChanged(): EitherT[Future, UpstreamErrorResponse, Unit] =
-      verify(nestConnector, never()).setTemperature(anyDouble())(using any())
+      verify(mockNestConnector, never()).setTemperature(anyDouble())(using any())
 
     def verifyNothingStored(): Future[Unit] =
-      verify(thermostatQueries, never()).set(any[String](), any[ThermostatState](), any[Instant]())
+      verify(mockThermostatQueries, never()).set(any[String](), any[ThermostatState](), any[Instant]())
+
+    def givenSensors(readings: (String, Double)*): OngoingStubbing[Future[Seq[TemperatureSensor]]] =
+      when(mockDevicesService.getTemperatureSensors(using any())).thenReturn(
+        Future.successful(readings.map((name, temperature) => TemperatureSensor(name, temperature, 50.0, 100.0)))
+      )
   }
 
   "NestService.turnOn" should {
@@ -101,7 +126,7 @@ class NestServiceSpec extends BaseSpec with MockitoSugar {
 
       sut.turnOn("test").value.futureValue mustBe Right(())
 
-      verify(thermostatQueries).set(eqTo("Name"), eqTo(ThermostatState.Heat), eqTo(now))
+      verify(mockThermostatQueries).set(eqTo("Name"), eqTo(ThermostatState.Heat), eqTo(now))
     }
 
     "do nothing when the heating is already on" in new Fixture {
@@ -151,7 +176,7 @@ class NestServiceSpec extends BaseSpec with MockitoSugar {
 
     "not store anything when the thermostat refuses the change" in new Fixture {
       givenThermostat(hvacStatus = HvacStatus.OFF)
-      when(nestConnector.setTemperature(anyDouble())(using any()))
+      when(mockNestConnector.setTemperature(anyDouble())(using any()))
         .thenReturn(EitherT.leftT[Future, Unit](UpstreamErrorResponse("boom", 500)))
 
       sut.turnOn("test").value.futureValue mustBe Left(UpstreamErrorResponse("boom", 500))
@@ -194,7 +219,7 @@ class NestServiceSpec extends BaseSpec with MockitoSugar {
 
       sut.turnOff("test").value.futureValue mustBe Right(())
 
-      verify(thermostatQueries).set(eqTo("Name"), eqTo(ThermostatState.Idle), eqTo(now))
+      verify(mockThermostatQueries).set(eqTo("Name"), eqTo(ThermostatState.Idle), eqTo(now))
     }
 
     "do nothing when the heating is already off" in new Fixture {
@@ -259,6 +284,102 @@ class NestServiceSpec extends BaseSpec with MockitoSugar {
       sut.turnOff("test").value.futureValue mustBe Right(())
 
       verifyTurnedOff()
+    }
+  }
+
+  "NestService.earliestStart" should {
+
+    Seq(
+      14.0 -> LocalTime.of(5, 0),
+      16.0 -> LocalTime.of(5, 0),
+      17.0 -> LocalTime.of(6, 0),
+      17.5 -> LocalTime.of(6, 30),
+      19.0 -> LocalTime.of(8, 0),
+      20.0 -> LocalTime.of(9, 0),
+      22.0 -> LocalTime.of(9, 0)
+    ).foreach {
+      case (indoor, expected) =>
+        s"return $expected when it is $indoor degrees inside" in new Fixture {
+          sut.earliestStart(indoor) mustBe expected
+        }
+    }
+  }
+
+  "NestService.turnOn with a gated start" should {
+
+    "not turn the heating on before the earliest start" in new Fixture("05:59:00") {
+      givenSensors(diningRoom -> 17.0)
+      givenThermostat(hvacStatus = HvacStatus.OFF)
+
+      sut.turnOn("test").value.futureValue mustBe Right(())
+
+      verifyNotChanged()
+      verifyNothingStored()
+    }
+
+    "turn the heating on at the earliest start" in new Fixture("06:00:00") {
+      givenSensors(diningRoom -> 17.0)
+      givenThermostat(hvacStatus = HvacStatus.OFF)
+
+      sut.turnOn("test").value.futureValue mustBe Right(())
+
+      verifyTurnedOn()
+    }
+
+    "use the colder of the two rooms" in new Fixture("06:00:00") {
+      givenSensors(diningRoom -> 18.5, livingRoom -> 17.0)
+      givenThermostat(hvacStatus = HvacStatus.OFF)
+
+      sut.turnOn("test").value.futureValue mustBe Right(())
+
+      verifyTurnedOn()
+    }
+
+    "ignore sensors which are not part of the gate" in new Fixture("07:00:00") {
+      givenSensors(diningRoom -> 19.0, "zigbee2mqtt/other-sensor" -> 14.0)
+      givenThermostat(hvacStatus = HvacStatus.OFF)
+
+      sut.turnOn("test").value.futureValue mustBe Right(())
+
+      verifyNotChanged()
+    }
+
+    "not turn the heating on before the gate opens, however cold it is" in new Fixture("04:59:00") {
+      givenSensors(diningRoom -> 10.0)
+      givenThermostat(hvacStatus = HvacStatus.OFF)
+
+      sut.turnOn("test").value.futureValue mustBe Right(())
+
+      verifyNotChanged()
+    }
+
+    "let a manual heat override through the gate" in new Fixture("05:00:00") {
+      givenSensors(diningRoom -> 20.0)
+      givenOverride(HeatingOverride.Heat)
+      givenThermostat(hvacStatus = HvacStatus.OFF)
+
+      sut.turnOn("test").value.futureValue mustBe Right(())
+
+      verifyTurnedOn()
+    }
+
+    "turn the heating on when the sensors cannot be read" in new Fixture("05:00:00") {
+      when(mockDevicesService.getTemperatureSensors(using any()))
+        .thenReturn(Future.failed(new RuntimeException("boom")))
+      givenThermostat(hvacStatus = HvacStatus.OFF)
+
+      sut.turnOn("test").value.futureValue mustBe Right(())
+
+      verifyTurnedOn()
+    }
+
+    "turn the heating on when no reading is from a gate sensor" in new Fixture("05:00:00") {
+      givenSensors("zigbee2mqtt/other-sensor" -> 20.0)
+      givenThermostat(hvacStatus = HvacStatus.OFF)
+
+      sut.turnOn("test").value.futureValue mustBe Right(())
+
+      verifyTurnedOn()
     }
   }
 }
