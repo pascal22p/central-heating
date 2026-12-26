@@ -61,8 +61,8 @@ class NestService @Inject() (
             .filter(now.isBefore)
         }
         .recover {
-          case NonFatal(_) =>
-            logger.error("Could not read temperature sensors, ignoring the gated start")
+          case NonFatal(error) =>
+            logger.error("Could not read temperature sensors, ignoring the gated start", error)
             None
         }
     )
