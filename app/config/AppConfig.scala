@@ -1,5 +1,6 @@
 package config
 
+import java.time.LocalTime
 import javax.inject.Inject
 import play.api.Configuration
 import scala.annotation.unused
@@ -159,5 +160,18 @@ class AppConfig @Inject() (configuration: Configuration) {
 
   lazy val heatingDemandMinimumOff: FiniteDuration =
     configuration.get[FiniteDuration]("heating-demand.minimum-off")
+
+  val gateSensors: Set[String] = configuration
+    .get[String](
+      "heating-demand.gated-startup.sensors"
+    )
+    .split(",")
+    .toSet
+
+  val gateFrom: LocalTime =
+    LocalTime.parse(configuration.get[String]("heating-demand.gated-startup.from"))
+
+  val gateTo: LocalTime =
+    LocalTime.parse(configuration.get[String]("heating-demand.gated-startup.to"))
 
 }
