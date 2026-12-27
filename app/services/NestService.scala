@@ -39,10 +39,11 @@ class NestService @Inject() (
   private val noAction: Result = EitherT.rightT(())
 
   def earliestStart(indoor: Double): LocalTime = {
-    val from = appConfig.gateFrom
-    val to   = appConfig.gateTo
+    val from   = appConfig.gateFrom
+    val to     = appConfig.gateTo
+    val target = appConfig.gateTarget
 
-    val fraction = math.max(0.0, math.min(1.0, (indoor - 16.0) / 4.0))
+    val fraction = math.max(0.0, math.min(1.0, (indoor - 16.0) / (target - 16.0)))
     from.plusSeconds(math.round(fraction * Duration.between(from, to).getSeconds))
   }
 

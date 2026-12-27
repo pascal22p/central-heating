@@ -174,6 +174,8 @@ class AppConfig @Inject() (configuration: Configuration) {
     LocalTime.parse(configuration.get[String]("heating-demand.gated-startup.from"))
   lazy val gateTo: LocalTime =
     LocalTime.parse(configuration.get[String]("heating-demand.gated-startup.to"))
+  lazy val gateTarget: Double =
+    configuration.get[Double]("heating-demand.gated-startup.target")
   require(gateFrom.isBefore(gateTo), s"gated-startup.from ($gateFrom) must be before to ($gateTo)")
 
 }
