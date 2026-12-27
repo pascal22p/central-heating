@@ -58,6 +58,7 @@ class NestServiceSpec extends BaseSpec with MockitoSugar {
     )
     when(mockAppConfig.gateFrom).thenReturn(LocalTime.of(5, 0))
     when(mockAppConfig.gateTo).thenReturn(LocalTime.of(9, 0))
+    when(mockAppConfig.gateTarget).thenReturn(20.0)
     when(mockAppConfig.gateSensors).thenReturn(
       Set("zigbee2mqtt/dining-room-sensor1", "zigbee2mqtt/living-room-sensor1")
     )
