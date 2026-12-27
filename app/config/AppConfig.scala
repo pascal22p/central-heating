@@ -177,5 +177,6 @@ class AppConfig @Inject() (configuration: Configuration) {
   lazy val gateTarget: Double =
     configuration.get[Double]("heating-demand.gated-startup.target")
   require(gateFrom.isBefore(gateTo), s"gated-startup.from ($gateFrom) must be before to ($gateTo)")
+  require(gateTarget > 16.0, s"Target temperature must be higher than 16")
 
 }
